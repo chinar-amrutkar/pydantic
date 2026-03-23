@@ -519,6 +519,38 @@ decorator.
        this is not always the case. For instance, if the [`from_attributes`][pydantic.ConfigDict.from_attributes]
        configuration value is set, you might receive an arbitrary class instance for the `data` argument.
 
+    ???+ tip "Handling non-dict inputs in `mode='before'`"
+        A `mode='before'` validator receives the raw input **before** any coercion. The `data` argument can be:
+
+        - A `dict` (most common, e.g. `UserModel(**{"username": "foo"})`)
+        - An instance of the model itself (e.g. `UserModel.model_validate(existing_model)`)
+        - A list or tuple (when the model defines `__get_validators__` or similar)
+        - `None` (when optional fields are omitted)
+        - Any other type the model accepts via custom validators or `from_attributes`
+
+        To avoid `TypeError` or `AttributeError` at runtime, always guard against unexpected types:
+
+        ```python
+        from typing import Any
+
+        from pydantic import BaseModel, model_validator
+
+
+        class MyModel(BaseModel):
+            value: int
+
+            @model_validator(mode='before')
+            @classmethod
+            def validate_input(cls, data: Any) -> Any:
+                if isinstance(data, dict):
+                    data['value'] = abs(data.get('value', 0))
+                # Handle model instance or other types gracefully
+                return data
+        ```
+
+        Without an `isinstance` check, passing a non-dict input (e.g. another model instance) can
+        cause an `AttributeError` or `TypeError` when accessing dictionary-style keys.
+
 * ***Wrap* validators**: are the most flexible of all. You can run code before or after Pydantic and
   other validators process the input data, or you can terminate validation immediately, either by returning
   the data early or by raising an error.
