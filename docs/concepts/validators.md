@@ -519,6 +519,28 @@ decorator.
        this is not always the case. For instance, if the [`from_attributes`][pydantic.ConfigDict.from_attributes]
        configuration value is set, you might receive an arbitrary class instance for the `data` argument.
 
+!!! warning "Before validators receive raw input — not always a dict"
+    A `mode='before'` model validator receives the raw input value **before any coercion**. This means `data` could be:
+
+    * A `dict` (the most common case, e.g. `UserModel(username='...')`)
+    * An instance of the model itself (e.g. when calling `UserModel.model_validate(existing_instance)`)
+    * A list, tuple, or other sequence (e.g. if the model is used inside a list field)
+    * A primitive value like a string or number
+    * `None`
+
+    To avoid runtime errors such as `AttributeError` or `TypeError`, always perform a type check before
+    accessing `data` as a dictionary. A defensive pattern like `isinstance(data, dict)` is recommended:
+
+    ```python
+    @model_validator(mode='before')
+    @classmethod
+    def my_validator(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # safe to access keys
+            data['value'] = abs(data.get('value', 0))
+        return data
+    ```
+
 * ***Wrap* validators**: are the most flexible of all. You can run code before or after Pydantic and
   other validators process the input data, or you can terminate validation immediately, either by returning
   the data early or by raising an error.
