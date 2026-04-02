@@ -519,6 +519,45 @@ decorator.
        this is not always the case. For instance, if the [`from_attributes`][pydantic.ConfigDict.from_attributes]
        configuration value is set, you might receive an arbitrary class instance for the `data` argument.
 
+    !!! warning "Input may not be a dict"
+        The `data` argument received by a `mode='before'` model validator is the **raw input** before any
+        validation or conversion. It could be any of the following:
+
+        - A `dict` (the most common case, e.g. `Model(**kwargs)`)
+        - An existing model or dataclass instance (e.g. `Model.model_validate(other_model)`)
+        - A list, tuple, or other sequence (e.g. for models configured with a custom validator that accepts sequences)
+        - A primitive type such as a `str` or `int` (e.g. when using a custom validator that coerces a single value)
+
+        Because of this, **always perform a type check before accessing dict-specific methods** on `data`.
+        Attempting to call `.get()`, use `in` membership tests, or unpack `data` without confirming its type
+        first will result in a `TypeError` or `AttributeError` at runtime.
+
+        A safe pattern is to use `isinstance` to guard dict-specific logic:
+
+        ```python
+        from typing import Any
+
+        from pydantic import BaseModel, model_validator
+
+
+        class MyModel(BaseModel):
+            x: int
+            y: int
+
+            @model_validator(mode='before')
+            @classmethod
+            def validate_model(cls, data: Any) -> Any:
+                if isinstance(data, dict):
+                    # Safe to use dict methods here
+                    if data.get('x', 0) < 0:
+                        raise ValueError('x must be non-negative')
+                elif isinstance(data, cls):
+                    # Input is already a model instance; return as-is
+                    return data
+                # For other input types, let Pydantic handle validation normally
+                return data
+        ```
+
 * ***Wrap* validators**: are the most flexible of all. You can run code before or after Pydantic and
   other validators process the input data, or you can terminate validation immediately, either by returning
   the data early or by raising an error.
